@@ -357,6 +357,8 @@
             dsFormID += 1;
 
             this.eventNamespace = '.dsForm';
+            this.body = $('<div id="dsform-body">');
+            $(this.element).append(this.body);
         },
 
         /**
@@ -364,6 +366,101 @@
          */
         _init: function() {
             // TODO: Get the data from endpoint
+            /*
+                TODO: 1, 3, 5
+
+                1. in InlineValueSet.__call__:
+                    Extraktion der Parameter-Details (Gruppe, Parameter)
+                    -> Injektion ParameterJSON in widget (hidden input)
+
+                    {
+                        (wird clientseitig nach Name sortiert)
+                        groups: {
+                            id: {
+                                name: <name>,
+                                parameters: null => nachladen via API
+                                            [] => keine Parameter vorhanden
+                                            [[param-details], ...]
+                            }
+                            sample-types: {
+                                id: {name: <name>}
+                            }
+
+                        }
+                        groups: [[group-id, name]], 
+                        parameters: [
+                            group-id,
+                            sample-type-id,
+                            parameter-id,
+                            name,
+                            abrv,
+                            qualitative-flag (true: diskrete Werteliste => SELECT, false: num. Wert = INPUT),
+                            precision (für num. Werte),
+                            values_valid ([value, value, value]/SELECT, [min, max]/INPUT),
+                        ],
+                        samples: [type-id, name]
+                    }
+
+                2. in InlineValueSet.extract:
+                    Extraktion der Daten zum aktuellen Record (wenn vorhanden)
+                    => Injektion des DataJSON in den real input
+
+
+                Muss beim Inject in die js_opts -----------------------------------------------
+                3. WIDGET OPTIONS
+                fields: [result, status, status_reason, abnormal]
+                options: {
+                    // fieldname: [type, options, default]
+                    // fieldname: ["options", options, default]
+                    status: ["options:", [["PENDING", "Pending"], ...], "FINAL"],
+                    status_reason: ["string", ""]
+                    abnormal: ["boolean", false]
+                }
+
+                valueRequiredFor: {
+                    result: {
+                        status: ["PRELIMINARY", "FINAL"]
+                    },
+                    status_reason: {
+                        status: ["FAILED"]
+                    }
+                }
+                parameterURL: "/eden/med/parameter/xyz.json"
+                ----------------------------------------------------------
+
+                4. Client-seitige Verarbeitung dieser drei Teile
+                    => Subform aus realen Daten, mit realem Input
+                    => Aufbau/Aktualisierung des dataJSON im real input
+
+                5. Nach Form submit:
+                    - InlineValueSet.parse (Parsing des JSON) => von Inline Component
+                    - Verarbeitung der Daten:
+
+                    {
+                        parameter-id: [id, _changed, _deleted, _error, result, status, status_reason, abnormal],
+                    }
+
+                    {
+                        1: [null, true, false, null, "125", "FINAL", "", true], new record => CREATE
+                        2: [263, false, true, null, "4.6", "FINAL, "", false], med_analysis_result #263 => UPDATE
+                        ...
+                    }
+
+                    for each parameter-id:
+                        if deleted-flag?
+                            => delete record, if ID
+                        elif changed-flag:
+                            if record_id is NONE:
+                                => new record (CREATE)
+                            elif changed-flag:
+                                => existing record ()
+
+                        create a med_analysis_result
+                            => analysis_id (=master_id)
+                            => result
+                            => status
+                            => abnormal
+
             this.rawData = {
                 parameters: [
                     {group: 0, sample: 0, id: 0, name: 'H-THC-COOH', unit: 'µg/l'},
@@ -384,6 +481,8 @@
                     {id: 2, name: 'Urine sample (Pregnancy test)'},
                 ],
             };
+            */
+            this.rawData = JSON.parse($(this.element).find('.inline-valueset-parameters').val());
 
             this.data = this._loadData();
 
@@ -407,18 +506,14 @@
         },
 
         _renderFormRow: function(title, input) {
-            const $row = $('<div class="form-row row">');
-
             const $label = $('<label>');
             $label.text(title);
 
-            const container = $('<div class="small-12 columns">');
+            const container = $('<div>');
             container.append($label);
             container.append(input);
 
-            $row.append(container);
-
-            return $row;
+            return container;
         },
 
         _renderInputHeader: function() {
@@ -453,7 +548,7 @@
         },
      
         _renderBody: function() {
-            const element = $('<div id="dsform-body">');
+            this.body.empty();
 
             const parameterGroups = this._renderLeftColumn();
             const selection = this._renderSelection();
@@ -464,52 +559,15 @@
                 .append(parameterGroups)
                 .append(selection);
 
-            const subheading = $('<div class="subheading">');
-            subheading.text('Parameters');
-
-            const buttonSubmit = $('<input class="primary button small btn">');
-            buttonSubmit.val('Save');
-
-            const buttonCancel = $('<input type="button" class="secondary button small btn">');
-            buttonCancel.val('Cancel');
-            buttonCancel.on(
-                'click' + this.eventNamespace,
-                (event) => {
-                    event.preventDefault();
-                    event.stopPropagation();
-
-                    const form = $(event.target).closest('form');
-                    const addButton = form.next('.ds-add-button');
-
-                    form.hide();
-                    addButton.show();
-                }
-            );
-
-            const actionButtons = $('<span class="ds-action-buttons">');
-            actionButtons.append(buttonSubmit);
-            actionButtons.append(buttonCancel);
-
-            element.append(subheading)
-                .append(this._renderFormRow('', measurements))
-                .append(this._renderFormRow('', actionButtons));
+            this.body.append(this._renderFormRow('', measurements))
 
             parameterGroups.show();
             selection.show();
             measurements.show();
-
-            return element;
         },
 
         _renderForm: function() {
-            const $el = $(this.element);
-
-            const $header = this._renderInputHeader();
-            const body = this._renderBody();
-
-            $el.empty()
-                .append($header)
-                .append(body);
+            this._renderBody();
 
             this.updateParameterSection();
             this.updateParameterSelection();
@@ -530,13 +588,15 @@
             const samples = [];
 
             for (const parameter of this.rawData.parameters) {
-                if (!groups.hasOwnProperty(parameter.group)) {
-                    const groupName = this.rawData.groups.find(sample => sample.id === parameter.group).name;
+                if (parameter.group !== undefined && !groups.hasOwnProperty(parameter.group)) {
+                    // const groupName = this.rawData.groups.find(group => group.id === parameter.group).name;
+                    const groupName = this.rawData.groups[parameter.group].name;
                     groups[parameter.group] = new Group(parameter.group, groupName);
                 }
 
                 if (!samples.hasOwnProperty(parameter.sample)) {
-                    const sampleName = this.rawData.samples.find(sample => sample.id === parameter.sample).name;
+                    // const sampleName = this.rawData.samples.find(sample => sample.id === parameter.sample).name;
+                    const sampleName = this.rawData.samples[parameter.sample].name;
                     const sample = new Sample(parameter.sample, sampleName);
 
                     samples[parameter.sample] = sample;
