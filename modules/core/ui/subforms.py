@@ -1900,8 +1900,39 @@ class InlineValueSet(InlineComponent):
         input_id = "%s_%s" % (self.resource.tablename, field.name)
         attr["_id"] = input_id
 
+        current.response.s3.stylesheets.append('S3/dsform.css')
+
+        s3 = current.response.s3
+        scripts = s3.scripts
+
+        appname = current.request.application
+
+        # Inject static script
+        if s3.debug:
+            script = "/%s/static/scripts/S3/s3.ui.dsform.js" % appname
+        else:
+            script = "/%s/static/scripts/S3/s3.ui.dsform.min.js" % appname
+        if script not in scripts:
+            scripts.append(script)
+
+        # Script to instantiate the widget
+        script = """$("#%(widget_id)s").dsForm(%(options)s)""" % \
+                    {"widget_id": self._formname(separator="-"),
+                     "options": json.dumps({'test': 'one, two'}),
+                     }
+        s3.jquery_ready.append(script)
+
+        value_set = self.resource.get_config("value_set")
+        parameter_json = value_set()
+
         # Build the inline form
         subform = DIV(INPUT(**attr),
+                      DIV(_id="dsform-body"),
+                      INPUT(
+                            _type="hidden",
+                            _value=json.dumps(parameter_json),
+                            _class="inline-valueset-parameters"
+                            ),
                       _id = self._formname(separator="-"),
                       _field = input_id,
                       _class = "inline-valueset",
@@ -1946,8 +1977,8 @@ class InlineValueSet(InlineComponent):
 
             Args:
                 form: the form
-                master_id: the master record ID
-                format: the data format extension
+                master_id: the master record ID (id of the parent entry to parse into every parameter)
+                format: the data format extension (HTML)
 
             Returns:
                 True on success, False on error
