@@ -1377,11 +1377,61 @@ class MedParameterModel(DataModel):
                                "comments",
                                )
 
+        def parameter_json():
+            med_parameter_groups = current.s3db.med_parameter_group
+            group_results = db().select(med_parameter_groups.id, med_parameter_groups.name)
+
+            groups = {}
+
+            for result in group_results:
+                groups[result.id] = {
+                    "name": result.name,
+                    "parameters": [],
+                }
+
+            med_sample_types = current.s3db.med_sample_type
+            sample_type_results = db().select(med_sample_types.id, med_sample_types.name)
+
+            sample_types = {}
+
+            for result in sample_type_results:
+                sample_types[result.id] = {"name": result.name,}
+
+            med_parameters = current.s3db.med_parameter
+            parameter_results = db().select(med_parameters.id,
+                                            med_parameters.parameter_group_id,
+                                            med_parameters.sample_type_id,
+                                            med_parameters.name,
+                                            med_parameters.abrv,
+                                            med_parameters.um,
+                                            med_parameters.qualitative,
+                                            )
+
+            parameters = []
+
+            for result in parameter_results:
+                parameters.append((result.parameter_group_id,
+                                   result.sample_type_id,
+                                   result.id,
+                                   result.name,
+                                   result.abrv,
+                                   result.um,
+                                   result.qualitative,
+                                   )
+                                  )
+
+            return {
+                "parameters": parameters,
+                "groups": groups,
+                "samples": sample_types,
+            }
+
         # Table Configuration
         configure(tablename,
                   crud_form = crud_form,
                   onaccept = self.analysis_result_onaccept,
                   data_series = AnalysisDataSeries,
+                  value_set = parameter_json,
                   )
 
         # Methods
