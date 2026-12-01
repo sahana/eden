@@ -56,7 +56,14 @@ class MainMenu(default.MainMenu):
             organisation_id = get_default_organisation()
 
         # Organisation menu
-        c = ("org", "hrm", "act") if is_admin else ("org", "hrm", "act", "cms")
+        request = current.request
+        is_newsletter = request.controller == "cms" and \
+                        request.function in ("newsletter", "read_newsletter")
+        is_activities = request.controller == "act" and \
+                        request.function == "activity"
+        c = ("org", "hrm", "cms") if is_newsletter else \
+            ("org", "hrm", "act") if is_activities else \
+            ("org", "hrm")
         f = ("organisation", "*")
         if organisation_id:
             org_menu = MM("Organization", c=c, f=f, args=[organisation_id], ignore_args=True)
@@ -269,10 +276,19 @@ class OptionsMenu(default.OptionsMenu):
     @classmethod
     def cms(cls):
 
-        if not current.auth.s3_has_role("ADMIN"):
+        if current.request.function in ("newsletter", "read_newsletter"):
             return cls.org()
 
-        return super().cms()
+        return M(c="cms")(
+                    M("Series", f="series")(
+                        M("Create", m="create"),
+                        M("View as Pages", f="blog"),
+                        ),
+                    M("Posts", f="post")(
+                        M("Create", m="create"),
+                        M("View as Pages", f="page"),
+                        ),
+                    )
 
     # -------------------------------------------------------------------------
     @staticmethod
@@ -449,7 +465,7 @@ class OptionsMenu(default.OptionsMenu):
         if unread:
             inbox_label = TAG[""](inbox_label, SPAN(unread, _class="num-pending"))
         if author:
-            cms_menu = M("Newsletters", c="cms", f="read_newsletter")(
+            cms_menu = M("Newsletters", c="cms", link=False)(
                             M(inbox_label, f="read_newsletter", translate=False),
                             M("Compose and Send", f="newsletter", p="create"),
                             )
